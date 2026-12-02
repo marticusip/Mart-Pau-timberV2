@@ -1,0 +1,453 @@
+// timber_MCP.cpp : Timber!!! complet amb SFML 3
+
+#include <SFML/Graphics.hpp>
+#include <SFML/Audio.hpp>
+#include <cstdlib>
+#include <ctime>
+#include <iostream>
+#include <optional>
+#include <sstream>
+#include <string>
+
+using namespace sf;
+
+// ---------------------------------------------------------------
+// Tipus i constants
+// ---------------------------------------------------------------
+struct NPC {
+    Sprite sprite;
+    bool active;
+    float speed;
+    int maxHeight;
+    int maxSpeed;
+    int sentit; // Dreta (1) o esquerra (-1)
+    float posicioInicialX;
+    NPC(Texture& textureParam, int maxHeightParam, int maxSpeedParam, int sentitParam,
+        float posicioInicialXParam)
+        : sprite(textureParam), active(false), speed(0),
+        maxHeight(maxHeightParam), maxSpeed(maxSpeedParam),
+        sentit(sentitParam), posicioInicialX(posicioInicialXParam)
+    {
+    }
+};
+
+enum class Side { LEFT, RIGHT, NONE };
+
+const int Xmax = 1920;
+const int Ymax = 1080;
+const float timeBarStartWidth = 400;
+const float timeBarHeight = 80;
+const float tempsInicial = 6.0f;
+
+const int NUM_BRANCHES = 6;
+const float AXE_POSITION_LEFT = 700;
+const float AXE_POSITION_RIGHT = 1075;
+const float PLAYER_POSITION_LEFT = 675;
+const float PLAYER_POSITION_RIGHT = 1200;
+const float PLAYER_Y = 660;
+const float AXE_Y = 770;
+
+// ---------------------------------------------------------------
+// Prototips
+// ---------------------------------------------------------------
+void updateNPC(NPC&, float);
+void updateBranches(Side branchPositions[]);
+void updateBranchSprites(Side branchPositions[], Sprite branches[]);
+void centraText(Text&);
+
+int main()
+{
+    VideoMode vm({ Xmax, Ymax });
+    RenderWindow window(vm, "Timber!!!", Style::Default);
+    window.setKeyRepeatEnabled(false);
+
+    // ------------------------ Textures ------------------------
+    Texture textureBackground;
+    if (!textureBackground.loadFromFile("./graphics/background.png")) {
+        std::cerr << "No s'ha pogut carregar graphics/background.png\n";
+        return -1;
+    }
+    Sprite spriteBackground(textureBackground);
+    spriteBackground.setPosition({ 0, 0 });
+
+    Texture textureTree;
+    if (!textureTree.loadFromFile("./graphics/tree.png")) {
+        std::cerr << "No s'ha pogut carregar graphics/tree.png\n";
+        return -1;
+    }
+    Sprite spriteTree(textureTree);
+    spriteTree.setPosition({ 810, 0 });
+
+    Texture textureBee;
+    if (!textureBee.loadFromFile("./graphics/bee.png")) {
+        std::cerr << "No s'ha pogut carregar graphics/bee.png\n";
+        return -1;
+    }
+
+    Texture textureCloud;
+    if (!textureCloud.loadFromFile("./graphics/cloud.png")) {
+        std::cerr << "No s'ha pogut carregar graphics/cloud.png\n";
+        return -1;
+    }
+
+    Texture textureBranch;
+    if (!textureBranch.loadFromFile("./graphics/branch.png")) {
+        std::cerr << "No s'ha pogut carregar graphics/branch.png\n";
+        return -1;
+    }
+
+    Texture texturePlayer;
+    if (!texturePlayer.loadFromFile("./graphics/player.png")) {
+        std::cerr << "No s'ha pogut carregar graphics/player.png\n";
+        return -1;
+    }
+
+    Texture textureRIP;
+    if (!textureRIP.loadFromFile("./graphics/rip.png")) {
+        std::cerr << "No s'ha pogut carregar graphics/rip.png\n";
+        return -1;
+    }
+
+    Texture textureAxe;
+    if (!textureAxe.loadFromFile("./graphics/axe.png")) {
+        std::cerr << "No s'ha pogut carregar graphics/axe.png\n";
+        return -1;
+    }
+
+    Texture textureLog;
+    if (!textureLog.loadFromFile("./graphics/log.png")) {
+        std::cerr << "No s'ha pogut carregar graphics/log.png\n";
+        return -1;
+    }
+
+    // ------------------------ NPC (abella + núvols) ------------------------
+    const int NUM_NPC = 4;
+    NPC NPCTable[NUM_NPC] = {
+        NPC(textureBee, 1000, 400, -1, 2000),
+        NPC(textureCloud, 100, 200, 1, -200),
+        NPC(textureCloud, 250, 200, 1, -200),
+        NPC(textureCloud, 500, 200, 1, -200)
+    };
+
+    // ------------------------ Branques ------------------------
+    Side branchPositions[NUM_BRANCHES];
+    Sprite branches[NUM_BRANCHES] = {
+        Sprite(textureBranch), Sprite(textureBranch), Sprite(textureBranch),
+        Sprite(textureBranch), Sprite(textureBranch), Sprite(textureBranch)
+    };
+    for (int i = 0; i < NUM_BRANCHES; i++) {
+        branches[i].setPosition({ -2000, -2000 });
+        branches[i].setOrigin({ 220, 20 }); // per poder girar la branca
+        branchPositions[i] = Side::NONE;
+    }
+    updateBranchSprites(branchPositions, branches);
+
+    // ------------------------ Jugador, destral, làpida, tronc ------------------------
+    Sprite spritePlayer(texturePlayer);
+    spritePlayer.setPosition({ PLAYER_POSITION_LEFT, PLAYER_Y });
+    Side playerSide = Side::LEFT;
+
+    Sprite spriteAxe(textureAxe);
+    spriteAxe.setPosition({ 2000, AXE_Y }); // amagada fins que es talla
+
+    Sprite spriteRIP(textureRIP);
+    spriteRIP.setPosition({ 2000, 860 }); // fora de pantalla
+
+    Sprite spriteLog(textureLog);
+    spriteLog.setPosition({ 810, 720 });
+    bool logActive = false;
+    float logSpeedX = 0.0f;
+    float logSpeedY = -1500.0f;
+
+    // ------------------------ So ------------------------
+    SoundBuffer chopBuffer, deathBuffer, ootBuffer;
+    if (!chopBuffer.loadFromFile("./sound/chop.wav") ||
+        !deathBuffer.loadFromFile("./sound/death.wav") ||
+        !ootBuffer.loadFromFile("./sound/out_of_time.wav")) {
+        std::cerr << "No s'han pogut carregar els sons de la carpeta sound/\n";
+        return -1;
+    }
+    Sound chop(chopBuffer);
+    Sound death(deathBuffer);
+    Sound outOfTime(ootBuffer);
+
+    srand((unsigned)time(0));
+    Clock clock;
+
+    // ------------------------ HUD ------------------------
+    Font font;
+    if (!font.openFromFile("./fonts/KOMIKAP_.ttf")) {
+        std::cerr << "No s'ha pogut carregar fonts/KOMIKAP_.ttf\n";
+        return -1;
+    }
+
+    Text messageText(font);
+    messageText.setString("Press Enter to start!");
+    messageText.setCharacterSize(75);
+    messageText.setFillColor(Color::White);
+    centraText(messageText);
+    messageText.setPosition({ Xmax / 2.0f, Ymax / 2.0f });
+
+    Text scoreText(font);
+    scoreText.setCharacterSize(100);
+    scoreText.setString("Score = 0");
+    scoreText.setFillColor(Color::White);
+    scoreText.setPosition({ 20, 20 });
+
+    RectangleShape timeBar({ timeBarStartWidth, timeBarHeight });
+    timeBar.setFillColor(Color::Red);
+    timeBar.setPosition({ Xmax / 2.0f - timeBarStartWidth / 2.0f, 980 });
+
+    float timeRemaining = tempsInicial;
+    float timeBarWidthPerSecond = timeBarStartWidth / tempsInicial;
+
+    // ------------------------ Estat del joc ------------------------
+    bool paused = true;
+    bool gameOver = true;       // true = cal començar una partida nova
+    int score = 0;
+    float restartTimer = 0.0f;  // compte enrere per reiniciar sol en acabar
+
+    auto actualitzaScore = [&]() {
+        std::stringstream ss;
+        ss << "Score = " << score;
+        scoreText.setString(ss.str());
+        };
+
+    auto mostraMissatge = [&](const std::string& text) {
+        messageText.setString(text);
+        centraText(messageText);
+        messageText.setPosition({ Xmax / 2.0f, Ymax / 2.0f });
+        };
+
+    // Prepara una partida nova
+    auto iniciaPartida = [&]() {
+        gameOver = false;
+        paused = false;
+        score = 0;
+        actualitzaScore();
+        timeRemaining = tempsInicial;
+        timeBar.setSize({ timeBarStartWidth, timeBarHeight });
+
+        for (int i = 0; i < NUM_BRANCHES; i++)
+            branchPositions[i] = Side::NONE;
+        updateBranchSprites(branchPositions, branches);
+
+        spriteRIP.setPosition({ 2000, 860 });
+        playerSide = Side::LEFT;
+        spritePlayer.setPosition({ PLAYER_POSITION_LEFT, PLAYER_Y });
+        spriteAxe.setPosition({ 2000, AXE_Y });
+        spriteLog.setPosition({ 810, 720 });
+        logActive = false;
+        };
+
+    // Una tallada cap al costat indicat
+    auto talla = [&](Side costat) {
+        playerSide = costat;
+        if (costat == Side::LEFT) {
+            spritePlayer.setPosition({ PLAYER_POSITION_LEFT, PLAYER_Y });
+            spriteAxe.setPosition({ AXE_POSITION_LEFT, AXE_Y });
+            logSpeedX = 5000;   // el tronc surt cap a la dreta
+        }
+        else {
+            spritePlayer.setPosition({ PLAYER_POSITION_RIGHT, PLAYER_Y });
+            spriteAxe.setPosition({ AXE_POSITION_RIGHT, AXE_Y });
+            logSpeedX = -5000;  // el tronc surt cap a l'esquerra
+        }
+        score++;
+        actualitzaScore();
+        timeRemaining += (2 / score) + .15f;
+        if (timeRemaining > tempsInicial)
+            timeRemaining = tempsInicial;
+
+        updateBranches(branchPositions);
+        updateBranchSprites(branchPositions, branches);
+
+        spriteLog.setPosition({ 810, 720 });
+        logActive = true;
+        chop.play();
+        };
+
+    while (window.isOpen())
+    {
+        // ======================== INPUT ========================
+        while (const std::optional event = window.pollEvent())
+        {
+            if (event->is<sf::Event::Closed>()) {
+                window.close();
+            }
+            else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>())
+            {
+                if (keyPressed->scancode == sf::Keyboard::Scancode::Escape)
+                {
+                    window.close();
+                }
+                else if (keyPressed->scancode == sf::Keyboard::Scancode::Enter)
+                {
+                    if (gameOver) {
+                        iniciaPartida();                 // partida nova
+                    }
+                    else if (paused) {
+                        paused = false;                  // reprèn
+                    }
+                    else {
+                        paused = true;                   // pausa
+                        mostraMissatge("Paused - press Enter to resume");
+                    }
+                }
+                else if (!paused && keyPressed->scancode == sf::Keyboard::Scancode::Left)
+                {
+                    talla(Side::LEFT);
+                }
+                else if (!paused && keyPressed->scancode == sf::Keyboard::Scancode::Right)
+                {
+                    talla(Side::RIGHT);
+                }
+            }
+            else if (const auto* keyReleased = event->getIf<sf::Event::KeyReleased>())
+            {
+                // En deixar anar la tecla, la destral desapareix
+                if (!paused &&
+                    (keyReleased->scancode == sf::Keyboard::Scancode::Left ||
+                        keyReleased->scancode == sf::Keyboard::Scancode::Right))
+                {
+                    spriteAxe.setPosition({ 2000, AXE_Y });
+                }
+            }
+        }
+
+        // ======================== UPDATE ========================
+        Time dt = clock.restart();
+        if (!paused) {
+            // Temps i barra
+            timeRemaining -= dt.asSeconds();
+            if (timeRemaining < 0.0f)
+                timeRemaining = 0.0f;
+            timeBar.setSize({ timeBarWidthPerSecond * timeRemaining, timeBarHeight });
+
+            if (timeRemaining <= 0.0f) {
+                paused = true;
+                gameOver = true;
+                restartTimer = 3.0f;
+                mostraMissatge("Out of time!!");
+                outOfTime.play();
+            }
+
+            // Abella i núvols
+            for (int i = 0; i < NUM_NPC; i++)
+                updateNPC(NPCTable[i], dt.asSeconds());
+
+            // Tronc volant
+            if (logActive) {
+                Vector2f p = spriteLog.getPosition();
+                p.x += logSpeedX * dt.asSeconds();
+                p.y += logSpeedY * dt.asSeconds();
+                spriteLog.setPosition(p);
+                if (p.x < -100 || p.x > 2000) {
+                    logActive = false;
+                    spriteLog.setPosition({ 810, 720 });
+                }
+            }
+
+            // Derrota: la branca inferior és al costat del jugador
+            if (branchPositions[5] == playerSide) {
+                paused = true;
+                gameOver = true;
+                restartTimer = 3.0f;
+                spriteRIP.setPosition({ 525, 760 });
+                spritePlayer.setPosition({ 2000, PLAYER_Y });
+                spriteAxe.setPosition({ 2000, AXE_Y });
+                mostraMissatge("SQUISHED!");
+                death.play();
+            }
+        }
+        else if (gameOver && restartTimer > 0.0f) {
+            // Després de perdre, espera 3 s i reinicia automàticament
+            restartTimer -= dt.asSeconds();
+            if (restartTimer <= 0.0f)
+                iniciaPartida();
+        }
+
+        // ======================== RENDER ========================
+        window.clear();
+        window.draw(spriteBackground);
+        for (int i = 1; i < NUM_NPC; i++)
+            window.draw(NPCTable[i].sprite);
+        window.draw(spriteTree);
+        for (int i = 0; i < NUM_BRANCHES; i++)
+            window.draw(branches[i]);
+        window.draw(spritePlayer);
+        window.draw(spriteAxe);
+        window.draw(spriteLog);
+        window.draw(spriteRIP);
+        window.draw(NPCTable[0].sprite);
+        window.draw(scoreText);
+        window.draw(timeBar);
+        if (paused) {
+            window.draw(messageText);
+        }
+        window.display();
+    }
+
+    return 0;
+}
+
+// ---------------------------------------------------------------
+// Funcions
+// ---------------------------------------------------------------
+void updateNPC(NPC& npc, float dt) {
+    if (!npc.active) {
+        npc.speed = ((rand() % npc.maxSpeed) + npc.maxSpeed / 2) * npc.sentit;
+        float height = static_cast<float>(rand() % npc.maxHeight);
+        npc.sprite.setPosition({ npc.posicioInicialX, height });
+        npc.active = true;
+    }
+    else {
+        npc.sprite.setPosition({
+            npc.sprite.getPosition().x + npc.speed * dt,
+            npc.sprite.getPosition().y
+            });
+        if (npc.sprite.getPosition().x < -200 ||
+            npc.sprite.getPosition().x > 2000)
+            npc.active = false;
+    }
+}
+
+// Baixa totes les branques una posició i en crea una de nova a dalt
+void updateBranches(Side branchPositions[]) {
+    for (int j = NUM_BRANCHES - 1; j > 0; j--)
+        branchPositions[j] = branchPositions[j - 1];
+
+    int r = rand() % 5;
+    switch (r) {
+    case 0:  branchPositions[0] = Side::LEFT;  break;
+    case 1:  branchPositions[0] = Side::RIGHT; break;
+    default: branchPositions[0] = Side::NONE;
+    }
+}
+
+// Converteix cada Side en la posició i rotació de l'sprite de la branca
+void updateBranchSprites(Side branchPositions[], Sprite branches[]) {
+    for (int i = 0; i < NUM_BRANCHES; i++) {
+        float height = i * 150.0f;
+        if (branchPositions[i] == Side::LEFT) {
+            branches[i].setPosition({ 610, height });
+            branches[i].setRotation(degrees(180));
+        }
+        else if (branchPositions[i] == Side::RIGHT) {
+            branches[i].setPosition({ 1330, height });
+            branches[i].setRotation(degrees(0));
+        }
+        else {
+            branches[i].setPosition({ 3000, height });
+        }
+    }
+}
+
+// Posa l'origen al centre del text
+void centraText(Text& text) {
+    FloatRect r = text.getLocalBounds();
+    text.setOrigin({
+        r.position.x + r.size.x / 2.0f,
+        r.position.y + r.size.y / 2.0f
+        });
+}

@@ -1,0 +1,13 @@
+﻿  timber_MCP.cpp
+C:\SFML64\include\SFML\System\Exception.hpp(41,47): warning C4275: non dll-interface class 'std::runtime_error' used as base for dll-interface class 'sf::Exception'
+  (compiling source file 'timber_MCP.cpp')
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\include\stdexcept(100,30):
+      see declaration of 'std::runtime_error'
+      C:\SFML64\include\SFML\System\Exception.hpp(41,23):
+      see declaration of 'sf::Exception'
+  
+D:\AluCiclesGS1\Martí\Programacio\Programacio\Visual Studio\Marti\timber_MCP\timber_MCP.cpp(495,50): warning C4244: '+=': conversion from 'double' to 'float', possible loss of data
+D:\AluCiclesGS1\Martí\Programacio\Programacio\Visual Studio\Marti\timber_MCP\timber_MCP.cpp(513,50): warning C4244: '+=': conversion from 'double' to 'float', possible loss of data
+D:\AluCiclesGS1\Martí\Programacio\Programacio\Visual Studio\Marti\timber_MCP\timber_MCP.cpp(836,66): warning C4244: '=': conversion from 'int' to 'float', possible loss of data
+D:\AluCiclesGS1\Martí\Programacio\Programacio\Visual Studio\Marti\timber_MCP\timber_MCP.cpp(837,22): warning C4244: 'initializing': conversion from 'int' to 'float', possible loss of data
+  timber_MCP.vcxproj -> D:\AluCiclesGS1\Martí\Programacio\Programacio\Visual Studio\Marti\timber_MCP\x64\Debug\timber_MCP.exe
